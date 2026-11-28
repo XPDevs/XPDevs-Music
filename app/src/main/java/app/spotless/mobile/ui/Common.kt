@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -906,6 +907,9 @@ fun BottomBar(selected: Int, onSelect: (Int) -> Unit) {
         Modifier
             .fillMaxWidth()
             .background(Bg)
+            // The bar runs to the bottom edge and the tab row clears the phone buttons, so no
+            // separate strip is ever drawn behind them.
+            .navigationBarsPadding()
             .border(width = 0.dp, color = Color.Transparent),
     ) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(Hairline))

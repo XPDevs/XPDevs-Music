@@ -44,6 +44,11 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
+        // A transparent bar can still pick up a dark scrim from the system. Turning that off
+        // lets the page and its own bottom bar sit under the phone buttons.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+        }
         // Ask the panel for its fastest mode (120 Hz on the S25 FE) before the first frame.
         Refresh.apply(this)
         askForNotifications()

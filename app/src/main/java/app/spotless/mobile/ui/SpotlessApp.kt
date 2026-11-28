@@ -214,7 +214,7 @@ fun SpotlessApp(initialReleaseId: String? = null) {
         Scaffold(
             containerColor = Bg,
             bottomBar = {
-                Column(Modifier.navigationBarsPadding()) {
+                Column {
                     AnimatedVisibility(
                         visible = !state.idle,
                         enter = fadeIn(tween(Motion.base, easing = Motion.ease)) +

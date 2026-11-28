@@ -112,7 +112,6 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -226,7 +225,6 @@ fun NowPlayingScreen(
         animationSpec = spring(dampingRatio = 0.45f, stiffness = 620f),
         label = "npLike",
     )
-    val next = remember(state.index, state.count, state.queueTitle) { playback.queue().getOrNull(state.index + 1) }
     val shownFraction = previewFraction ?: state.progress
     val palette = paletteFor(state.mediaId ?: state.title)
     val downloaded = track != null && Downloads.isDownloaded(track.id)
@@ -700,7 +698,7 @@ fun NowPlayingScreen(
                     )
                 }
             }
-            Spacer(Modifier.height(46.dp))
+            Spacer(Modifier.height(60.dp))
         }
         }
 
@@ -714,31 +712,21 @@ fun NowPlayingScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
-                // Lifted off the bottom edge so the lyrics pill never sits under the gesture bar.
-                .padding(bottom = 12.dp)
+                // Inset from the sides so the sheet reads as its own card, still flush with
+                // the bottom edge.
+                .padding(horizontal = 18.dp)
                 .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
                 .background(wash(0.07f))
                 .border(1.dp, OutlineSoft, RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
                 .clickable { showLyrics = true }
-                .padding(horizontal = 20.dp, vertical = 14.dp),
+                // The surface runs under the phone buttons while the row itself clears them.
+                .navigationBarsPadding()
+                .padding(horizontal = 18.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(Icons.Rounded.Lyrics, null, tint = TextPrimary.copy(alpha = 0.75f), modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(9.dp))
             Text("Lyrics", color = TextPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.weight(1f))
-            if (next != null) {
-                Text(
-                    "NEXT · ${next.title}",
-                    color = TextPrimary.copy(alpha = 0.4f),
-                    fontSize = 9.5.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.width(170.dp),
-                    textAlign = TextAlign.End,
-                )
-            }
         }
         }
 
@@ -1240,6 +1228,35 @@ private fun SeekBar(
     }
 }
 
+/**
+ * Names the lyrics database and the record that was matched, so a wrong match is easy to spot
+ * instead of passing as a line the song never had.
+ */
+@Composable
+private fun LyricsSource(lyrics: LyricsApi.Lyrics) {
+    val matched = when {
+        lyrics.trackName.isBlank() -> null
+        lyrics.artistName.isBlank() -> lyrics.trackName
+        else -> "${lyrics.trackName} by ${lyrics.artistName}"
+    }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 14.dp)) {
+        Text(
+            "Lyrics from LRCLIB",
+            color = TextPrimary.copy(alpha = 0.55f),
+            fontSize = 10.5.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+        if (matched != null) {
+            Text(
+                "Matched to $matched",
+                color = TextPrimary.copy(alpha = 0.38f),
+                fontSize = 10.sp,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+        }
+    }
+}
+
 @Composable
 fun LyricsOverlay(track: Track, positionMs: Long, onSeek: (Long) -> Unit, onClose: () -> Unit) {
     val result = load("lyrics-${track.id}") {
@@ -1341,6 +1358,8 @@ fun LyricsOverlay(track: Track, positionMs: Long, onSeek: (Long) -> Unit, onClos
                                 .padding(start = 24.dp, end = 24.dp, top = 10.dp, bottom = 10.dp),
                         )
                     }
+                    // Closes the list with where the words came from.
+                    item { LyricsSource(lyrics) }
                 }
                 else -> LazyColumn(Modifier.fillMaxSize()) {
                     item {
@@ -1352,15 +1371,7 @@ fun LyricsOverlay(track: Track, positionMs: Long, onSeek: (Long) -> Unit, onClos
                             modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
                         )
                     }
-                    item {
-                        Text(
-                            "Lyrics from LRCLIB • ${lyrics.trackName}" +
-                                if (lyrics.artistName.isNotBlank()) " \u2014 ${lyrics.artistName}" else "",
-                            color = TextPrimary.copy(alpha = 0.45f),
-                            fontSize = 10.sp,
-                            modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
-                        )
-                    }
+                    item { LyricsSource(lyrics) }
                 }
             }
         }
