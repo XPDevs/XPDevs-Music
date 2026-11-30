@@ -51,10 +51,11 @@ data class CastNow(
 data class CastDevice(val id: String, val name: String, val detail: String)
 
 /**
- * Opt-in casting on top of the open-source Android Cast SDK (Apache-2.0) and Media3.
+ * Casting on top of the open-source Android Cast SDK (Apache-2.0) and Media3.
  *
- * The TV pulls the same archive.org streams directly, so nothing is rehosted and no receiver
- * registration is needed unless the listener wants the branded TV screen (see cast-receiver/).
+ * The TV pulls the same archive.org streams directly, so nothing is rehosted. The receiver is
+ * always Google's default media receiver: a custom, unregistered receiver app ID is what used to
+ * leave the picker empty and the TV stuck on a loading screen.
  *
  * Two things matter for reliability:
  *  - Resolving a queue means one Archive request per release. A long playlist used to keep the
@@ -69,6 +70,9 @@ object Cast {
 
     /** How many tracks are resolved before the TV is allowed to start. */
     private const val HEAD = 10
+
+    /** Google's default media receiver. Every Chromecast and Cast enabled TV already runs it. */
+    private val RECEIVER_APP_ID = CastMediaControlIntent.DEFAULT_MEDIA_RECEIVER_APPLICATION_ID
 
     /** A queue load that takes longer than this is reported instead of spinning forever. */
     private const val BUSY_TIMEOUT_MS = 25_000L
@@ -100,11 +104,11 @@ object Cast {
         private set
 
     /**
-     * True when a receiver is attached to this session and already has something loaded. New
+     * True when a receiver is attached and already has something loaded, playing or paused. New
      * selections go to the TV then; a session that is merely remembered (dead WiFi, TV asleep)
      * must never swallow a play tap.
      */
-    val sessionLive: Boolean get() = casting || (deviceName != null && now != null)
+    val sessionLive: Boolean get() = casting || now != null
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var castContext: CastContext? = null
@@ -123,20 +127,13 @@ object Cast {
     private var pendingHandoffAt = 0L
 
     /**
-     * Matches whatever receiver [CastOptionsProvider] selected, custom app ID included.
-     *
-     * This is rebuilt on every read instead of being cached: discovery has to filter on the
-     * receiver ID in settings *now*, and a cached selector kept searching for the old receiver
-     * after the listener changed it, which showed an empty device list.
+     * Discovery filter for the same receiver [CastOptionsProvider] hands the SDK, so the list can
+     * never search for one app ID while the session starts another.
      */
     val selector: MediaRouteSelector
-        get() {
-            val appId = runCatching { Repo.settings().castReceiverId }.getOrNull().orEmpty().trim()
-                .ifBlank { CastMediaControlIntent.DEFAULT_MEDIA_RECEIVER_APPLICATION_ID }
-            return MediaRouteSelector.Builder()
-                .addControlCategory(CastMediaControlIntent.categoryForCast(appId))
-                .build()
-        }
+        get() = MediaRouteSelector.Builder()
+            .addControlCategory(CastMediaControlIntent.categoryForCast(RECEIVER_APP_ID))
+            .build()
 
     /**
      * Safe to call repeatedly, and retryable: a failed start is not cached, so turning the
@@ -193,7 +190,10 @@ object Cast {
         deviceName = session?.castDevice?.friendlyName
         runPendingHandoff()
         val status = runCatching { client?.mediaStatus }.getOrNull()
-        casting = client != null && status != null && status.playerState != MediaStatus.PLAYER_STATE_IDLE
+        // A receiver with a queue loaded counts as casting even while it is paused or spinning
+        // up, so the phone never treats the session as idle and plays locally instead.
+        casting = client != null && status != null &&
+            (status.playerState != MediaStatus.PLAYER_STATE_IDLE || status.mediaInfo != null)
         playing = runCatching { client?.isPlaying == true }.getOrDefault(false)
         if (client == null) {
             queueTitle = ""
@@ -239,7 +239,11 @@ object Cast {
 
     private val statusCallback = object : RemoteMediaClient.Callback() {
         override fun onStatusUpdated() {
-            casting = runCatching { remote?.mediaStatus?.playerState != MediaStatus.PLAYER_STATE_IDLE }.getOrDefault(false)
+            casting = runCatching {
+                val status = remote?.mediaStatus
+                status != null &&
+                    (status.playerState != MediaStatus.PLAYER_STATE_IDLE || status.mediaInfo != null)
+            }.getOrDefault(false)
             playing = runCatching { remote?.isPlaying == true }.getOrDefault(false)
             remote?.let { client -> now = readNow(client) }
         }
@@ -355,15 +359,27 @@ object Cast {
         releaseMulticast()
     }
 
+    /**
+     * Selects a discovered route. This is the same call Google's own chooser makes, so the SDK
+     * starts the session and [handoffOnConnect] sends the queue once it is up. Every failure is
+     * reported instead of being swallowed, because a silent tap was indistinguishable from a
+     * TV that never answered.
+     */
     fun connectTo(context: Context, id: String): Boolean {
         val router = mediaRouter
             ?: runCatching { MediaRouter.getInstance(context.applicationContext) }.getOrNull()
-            ?: return false
-        val route = runCatching { router.routes.firstOrNull { it.id == id } }.getOrNull() ?: return false
-        return runCatching {
-            router.selectRoute(route)
-            true
-        }.getOrDefault(false)
+        if (router == null) {
+            error = "Cast is not ready yet. Close this sheet and open it again."
+            return false
+        }
+        val route = runCatching { router.routes.firstOrNull { it.id == id } }.getOrNull()
+        if (route == null) {
+            error = "That device is gone. Wait for it to show up again."
+            return false
+        }
+        val selected = runCatching { router.selectRoute(route) }.isSuccess
+        if (!selected) error = "Android refused that device. Try it again."
+        return selected
     }
 
     private fun publishDevices() {

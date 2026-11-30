@@ -5,22 +5,22 @@ import com.google.android.gms.cast.CastMediaControlIntent
 import com.google.android.gms.cast.framework.CastOptions
 import com.google.android.gms.cast.framework.OptionsProvider
 import com.google.android.gms.cast.framework.SessionProvider
-import app.spotless.mobile.data.Repo
 
 /**
- * Cast SDK entry point. By default this uses Google's public default media receiver, which is
- * free and needs no registration. If the listener registered their own receiver (the Spotless
- * receiver in cast-receiver/) its app ID is used instead, so the TV shows Spotless's own screen.
+ * Cast SDK entry point.
+ *
+ * Casting always uses Google's default media receiver. It is free, needs no registration and is
+ * already built into every Chromecast, Google TV and Cast enabled speaker, so the TV starts the
+ * player straight away. A custom receiver is deliberately not offered any more: an app ID that
+ * was not registered (or registered for another sender) made discovery come back empty and left
+ * the TV on a loading screen, which is what broke casting.
  */
 class CastOptionsProvider : OptionsProvider {
-    override fun getCastOptions(context: Context): CastOptions {
-        val custom = runCatching { Repo.settings().castReceiverId }.getOrNull().orEmpty().trim()
-        val appId = custom.ifBlank { CastMediaControlIntent.DEFAULT_MEDIA_RECEIVER_APPLICATION_ID }
-        return CastOptions.Builder()
-            .setReceiverApplicationId(appId)
+    override fun getCastOptions(context: Context): CastOptions =
+        CastOptions.Builder()
+            .setReceiverApplicationId(CastMediaControlIntent.DEFAULT_MEDIA_RECEIVER_APPLICATION_ID)
             .setStopReceiverApplicationWhenEndingSession(true)
             .build()
-    }
 
     override fun getAdditionalSessionProviders(context: Context): List<SessionProvider>? = null
 }

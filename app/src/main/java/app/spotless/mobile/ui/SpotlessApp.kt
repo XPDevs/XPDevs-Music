@@ -72,7 +72,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.spotless.mobile.cast.Cast
-import app.spotless.mobile.cast.CastOs
 import app.spotless.mobile.cast.CastSheet
 import app.spotless.mobile.data.Downloads
 import app.spotless.mobile.data.GENRES
@@ -165,8 +164,6 @@ fun SpotlessApp(initialReleaseId: String? = null) {
         }
     }
 
-    // The CastOS screen pushes its state over its socket; init only restores the pairing.
-    LaunchedEffect(Unit) { CastOs.init() }
     // A daily local snapshot, so a reset or a bad merge never costs the whole library.
     LaunchedEffect(Unit) { Repo.autoBackupIfDue(context) }
 
@@ -467,11 +464,6 @@ fun SpotlessApp(initialReleaseId: String? = null) {
                             startIndex = playback.currentIndex(),
                             label = label,
                         ) { playback.pause() }
-                    }
-                },
-                onSendQueue = {
-                    CastOs.cast(playback.queueTracks(), playback.currentIndex(), label) {
-                        playback.pause()
                     }
                 },
             )

@@ -6,7 +6,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.CastConnected
@@ -28,8 +26,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -43,14 +39,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.spotless.mobile.ui.Accent
 import app.spotless.mobile.ui.Danger
-import app.spotless.mobile.ui.OutlineSoft
 import app.spotless.mobile.ui.SheetShape
 import app.spotless.mobile.ui.Surface2
 import app.spotless.mobile.ui.Surface3
@@ -60,20 +55,22 @@ import app.spotless.mobile.ui.TextTertiary
 import app.spotless.mobile.ui.Type
 
 /**
- * The Cast sheet: Chromecast devices and CastOS screens in one place.
+ * The Cast sheet: the Google Cast devices this phone can see on this WiFi.
  *
  * The Google Cast SDK ships its own picker dialog, but it is an AppCompat dialog that renders in
  * its own light theme and hides the reason it found nothing. Two things make casting work here
  * instead: discovery is driven explicitly through the MediaRouter (so a plain Compose screen can
  * list routes), and the nearby-WiFi permission that Android 13+ requires for Cast discovery is
  * asked for in place, with an explanation.
+ *
+ * Every device row starts the same session Google's own chooser would, and playback goes to
+ * Google's default media receiver on the TV. There is no second, custom screen transport.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CastSheet(
     onDismiss: () -> Unit,
     onHandOff: () -> Unit,
-    onSendQueue: () -> Unit,
 ) {
     val context = LocalContext.current
     var nearbyAsked by remember { mutableStateOf(false) }
@@ -85,7 +82,6 @@ fun CastSheet(
 
     LaunchedEffect(Unit) {
         Cast.init(context)
-        CastOs.init()
         if (Cast.needsNearbyPermission(context) && !nearbyAsked && Build.VERSION.SDK_INT >= 33) {
             nearbyAsked = true
             permission.launch(Manifest.permission.NEARBY_WIFI_DEVICES)
@@ -114,8 +110,8 @@ fun CastSheet(
             Text("Cast", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(4.dp))
             Text(
-                "Play on a TV on this WiFi. Playback leaves this phone: the TV fetches the same " +
-                    "archive.org streams.",
+                "Play on a TV on this WiFi. The TV fetches the same archive.org streams, so this " +
+                    "phone can stay in your pocket.",
                 color = TextTertiary,
                 style = Type.meta,
             )
@@ -148,10 +144,9 @@ fun CastSheet(
                 }
             }
 
-            // ---------------------------------------------------------------- Chromecast
             Spacer(Modifier.height(20.dp))
             SectionHeader(
-                title = "Chromecast",
+                title = "Nearby devices",
                 detail = when {
                     Cast.deviceName != null -> Cast.deviceName.orEmpty()
                     Cast.devices.isNotEmpty() -> "${Cast.devices.size} found"
@@ -187,14 +182,14 @@ fun CastSheet(
                     icon = if (Cast.deviceName == device.name) Icons.Rounded.CastConnected else Icons.Rounded.Cast,
                 ) {
                     onHandOff()
-                    Cast.connectTo(context, device.id)
+                    if (!Cast.connectTo(context, device.id)) Cast.cancelHandoff()
                 }
             }
 
             if (Cast.devices.isEmpty() && Cast.deviceName == null) {
                 Text(
-                    "No Chromecast yet. Both devices have to be on the same WiFi and the TV " +
-                        "has to be awake.",
+                    "No Cast device yet. Both devices have to be on the same WiFi and the TV has " +
+                        "to be awake on its home screen.",
                     color = TextTertiary,
                     style = Type.meta,
                     modifier = Modifier.padding(top = 10.dp),
@@ -208,100 +203,7 @@ fun CastSheet(
                     modifier = Modifier.padding(top = 8.dp),
                 )
             }
-
-            // ---------------------------------------------------------------- CastOS
-            Spacer(Modifier.height(22.dp))
-            SectionHeader(
-                title = "CastOS screen",
-                detail = when {
-                    CastOs.casting -> "Playing on the CastOS screen"
-                    CastOs.paired -> "Paired"
-                    CastOs.pairing -> "Pairing"
-                    else -> "Type the code on the TV"
-                },
-                connected = CastOs.paired,
-                busy = CastOs.pairing && !CastOs.awaitingCode,
-            )
-            Text(
-                "A CastOS screen is not a Chromecast: it shows an 11 digit code. Pair once and " +
-                    "XPDevs Music sends it a music only player with your artwork and queue.",
-                color = TextTertiary,
-                style = Type.meta,
-                modifier = Modifier.padding(top = 6.dp),
-            )
-
-            if (!CastOs.paired) {
-                var codeText by remember { mutableStateOf(CastOs.code) }
-                var passwordText by remember { mutableStateOf("") }
-                Spacer(Modifier.height(10.dp))
-                CodeField(
-                    value = codeText,
-                    onValueChange = { value ->
-                        codeText = value.filter(Char::isDigit).take(11)
-                    },
-                    label = "Screen code",
-                    hint = "123 4567 8901",
-                )
-                if (CastOs.awaitingCode) {
-                    Spacer(Modifier.height(10.dp))
-                    Text(
-                        "The screen is showing a 4 digit password. Type it here.",
-                        color = Accent,
-                        style = Type.meta,
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    CodeField(
-                        value = passwordText,
-                        onValueChange = { value -> passwordText = value.filter(Char::isDigit).take(4) },
-                        label = "Password",
-                        hint = "0000",
-                    )
-                }
-                Spacer(Modifier.height(10.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Button(
-                        onClick = {
-                            if (CastOs.awaitingCode) CastOs.verify(passwordText) else CastOs.pair(codeText)
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color.Black),
-                        shape = RoundedCornerShape(10.dp),
-                    ) {
-                        Text(if (CastOs.awaitingCode) "Connect" else "Pair", fontWeight = FontWeight.SemiBold)
-                    }
-                    if (CastOs.pairing) {
-                        Spacer(Modifier.width(14.dp))
-                        TextButton(onClick = { CastOs.cancelPairing() }) {
-                            Text("Cancel", color = TextSecondary)
-                        }
-                    }
-                }
-            } else {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(top = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Button(
-                        onClick = onSendQueue,
-                        colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color.Black),
-                        shape = RoundedCornerShape(10.dp),
-                    ) {
-                        Text(
-                            if (CastOs.casting) "Send this queue" else "Cast to the screen",
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-                    TextButton(onClick = { CastOs.stopCasting() }) {
-                        Text("Stop", color = TextSecondary)
-                    }
-                    TextButton(onClick = { CastOs.unpair() }) {
-                        Text("Forget", color = Danger)
-                    }
-                }
-            }
-            CastOs.error?.let { reason ->
+            Cast.error?.let { reason ->
                 Text(
                     reason,
                     color = Danger,
@@ -338,7 +240,7 @@ private fun SectionHeader(title: String, detail: String, connected: Boolean, bus
 }
 
 @Composable
-private fun DeviceRow(name: String, detail: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
+private fun DeviceRow(name: String, detail: String, icon: ImageVector, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -355,27 +257,4 @@ private fun DeviceRow(name: String, detail: String, icon: androidx.compose.ui.gr
             Text(detail, color = TextTertiary, style = Type.meta)
         }
     }
-}
-
-@Composable
-private fun CodeField(value: String, onValueChange: (String) -> Unit, label: String, hint: String) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
-        singleLine = true,
-        label = { Text(label, color = TextTertiary) },
-        placeholder = { Text(hint, color = TextTertiary) },
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-        shape = RoundedCornerShape(12.dp),
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = Surface3,
-            unfocusedContainerColor = Surface3,
-            focusedTextColor = TextPrimary,
-            unfocusedTextColor = TextPrimary,
-            cursorColor = Accent,
-            focusedBorderColor = Accent,
-            unfocusedBorderColor = OutlineSoft,
-        ),
-        modifier = Modifier.fillMaxWidth(),
-    )
 }

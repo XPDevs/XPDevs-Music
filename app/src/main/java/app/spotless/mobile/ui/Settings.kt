@@ -75,8 +75,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.app.NotificationManagerCompat
-import app.spotless.mobile.cast.Cast
-import app.spotless.mobile.cast.CastOs
 import app.spotless.mobile.data.AutoBackup
 import app.spotless.mobile.data.Downloads
 import app.spotless.mobile.data.LocalMusic
@@ -846,35 +844,6 @@ fun SettingsScreen(
             }
         }
 
-        // Casting is no longer an experiment: the button is always in the player, and these
-        // rows only configure which receiver it talks to.
-        item { SettingsHeader("Casting") }
-        item {
-            var showReceiver by remember { mutableStateOf(false) }
-            SettingsRow(
-                title = "TV receiver screen",
-                detail = if (settings.castReceiverId.isBlank()) {
-                    "Google's default receiver. Add the XPDevs Music receiver for a branded TV screen."
-                } else {
-                    "Custom receiver • ${settings.castReceiverId}"
-                },
-                icon = Icons.Rounded.Cast,
-            ) { showReceiver = true }
-            if (showReceiver) {
-                ReceiverIdDialog(
-                    current = settings.castReceiverId,
-                    onDismiss = { showReceiver = false },
-                    onSave = { id ->
-                        Repo.updateSettings { it.copy(castReceiverId = id) }
-                        showReceiver = false
-                        Ui.toast(
-                            if (id.isBlank()) "Back to Google's default receiver. Restart XPDevs Music."
-                            else "Receiver saved. Restart XPDevs Music to use it.",
-                        )
-                    },
-                )
-            }
-        }
         item { SettingsHeader("Extras") }
         item {
             SettingsSwitch(
@@ -1092,68 +1061,6 @@ private fun PresetPicker() {
             }
         }
     }
-}
-
-@Composable
-private fun ReceiverIdDialog(current: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
-    var value by remember(current) { mutableStateOf(current) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = Surface2,
-        title = {
-            Text("TV receiver screen", color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-        },
-        text = {
-            Column {
-                Text(
-                    "Google's default receiver shows a plain player on the TV. XPDevs Music also ships its own receiver, the cast receiver folder in the project. Host it over HTTPS, register it at cast.google.com/publish and paste the application ID here.",
-                    style = Type.meta,
-                    color = TextTertiary,
-                )
-                Spacer(Modifier.height(10.dp))
-                OutlinedTextField(
-                    value = value,
-                    onValueChange = { value = it.trim().take(60) },
-                    singleLine = true,
-                    placeholder = { Text("CC1AD845", color = TextTertiary) },
-                    shape = Radii.field,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = Surface3,
-                        unfocusedContainerColor = Surface3,
-                        focusedTextColor = TextPrimary,
-                        unfocusedTextColor = TextPrimary,
-                        cursorColor = Accent,
-                        focusedBorderColor = Accent,
-                        unfocusedBorderColor = OutlineSoft,
-                    ),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    "Leave it empty for the default receiver. XPDevs Music must restart before the change applies.",
-                    style = Type.meta,
-                    color = TextTertiary,
-                )
-            }
-        },
-        confirmButton = {
-            Text(
-                "Save",
-                color = Accent,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.clip(Radii.pill).clickable { onSave(value) }.padding(horizontal = 12.dp, vertical = 8.dp),
-            )
-        },
-        dismissButton = {
-            Text(
-                "Cancel",
-                color = TextSecondary,
-                fontSize = 13.sp,
-                modifier = Modifier.clip(Radii.pill).clickable { onDismiss() }.padding(horizontal = 12.dp, vertical = 8.dp),
-            )
-        },
-    )
 }
 
 @Composable

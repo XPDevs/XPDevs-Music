@@ -583,7 +583,7 @@ private fun ReadyPage(
         }
         Spacer(Modifier.height(Space.m))
         Text(
-            "Casting to a TV is built in: the Cast button in the player finds Chromecast devices and CastOS screens.",
+            "Casting to a TV is built in: the Cast button in the player finds Chromecast and Google Cast devices on your WiFi.",
             style = Type.meta,
             color = TextTertiary,
         )

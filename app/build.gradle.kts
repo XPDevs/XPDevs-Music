@@ -13,8 +13,8 @@ android {
         applicationId = "app.spotless.mobile"
         minSdk = 26
         targetSdk = 35
-        versionCode = 50601
-        versionName = "6.0.1"
+        versionCode = 50602
+        versionName = "6.0.2"
     }
 
     buildTypes {

@@ -236,8 +236,7 @@ class PlaybackHandle(
                     scope.launch {
                         while (isActive && !released) {
                             // Cast failures must reach the screen even when the picker is shut.
-                            // Both transports report through Remote, so Chromecast and CastOS
-                            // errors land in the same notice.
+                            // Every error reports through Remote, so it lands in the notice.
                             Remote.error?.let { message ->
                                 if (message != lastCastError) {
                                     lastCastError = message

@@ -177,12 +177,6 @@ data class Settings(
     val onboarded: Boolean = false,
     /** Genre labels picked during onboarding; used to lead the Home shelves. */
     val interests: List<String> = emptyList(),
-    /** Optional registered Cast receiver app ID, so the TV shows the Spotless receiver UI. */
-    val castReceiverId: String = "",
-    /** CastOS screen code (11 digits) and the session token the screen handed back. */
-    val castOsCode: String = "",
-    val castOsSession: String = "",
-    val castOsToken: String = "",
     /** Fade-out of the ending track and fade-in of the next, in seconds. 0 disables it. */
     val crossfadeSeconds: Int = 0,
     /** Off inserts a short silence between tracks instead of a seamless transition. */
